@@ -1,0 +1,772 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Chat WebSocket - NestJS</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        .container {
+            background: white;
+            border-radius: 10px;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.2);
+            overflow: hidden;
+            max-width: 1000px;
+            width: 95%;
+            height: 90vh;
+            display: flex;
+            flex-direction: column;
+        }
+
+        /* Pantalla de Login */
+        .auth-screen {
+            padding: 40px;
+            text-align: center;
+        }
+
+        .auth-screen h1 {
+            color: #667eea;
+            margin-bottom: 30px;
+        }
+
+        .auth-form {
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+            max-width: 300px;
+            margin: 0 auto;
+        }
+
+        .auth-form input {
+            padding: 12px;
+            border: 2px solid #e0e0e0;
+            border-radius: 5px;
+            font-size: 14px;
+        }
+
+        .auth-form button {
+            padding: 12px;
+            background: #667eea;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 16px;
+            font-weight: bold;
+        }
+
+        .auth-form button:hover {
+            background: #5568d3;
+        }
+
+        /* Chat Screen */
+        .chat-screen {
+            display: none;
+            flex-direction: column;
+            height: 100%;
+        }
+
+        .chat-screen.active {
+            display: flex;
+        }
+
+        .chat-header {
+            background: #667eea;
+            color: white;
+            padding: 15px 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .user-info {
+            font-size: 14px;
+        }
+
+        .logout-btn {
+            background: rgba(255,255,255,0.2);
+            border: none;
+            padding: 8px 15px;
+            border-radius: 5px;
+            color: white;
+            cursor: pointer;
+        }
+
+        .logout-btn:hover {
+            background: rgba(255,255,255,0.3);
+        }
+
+        .chat-body {
+            display: flex;
+            flex: 1;
+            overflow: hidden;
+        }
+
+        /* Sidebar */
+        .sidebar {
+            width: 250px;
+            background: #f5f5f5;
+            border-right: 1px solid #e0e0e0;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .sidebar h3 {
+            padding: 15px;
+            background: #e0e0e0;
+            font-size: 14px;
+        }
+
+        .rooms-list, .users-list {
+            flex: 1;
+            overflow-y: auto;
+            padding: 10px;
+        }
+
+        .room-item, .user-item {
+            padding: 10px;
+            margin-bottom: 5px;
+            background: white;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 14px;
+        }
+
+        .room-item:hover, .user-item:hover {
+            background: #667eea;
+            color: white;
+        }
+
+        .room-item.active {
+            background: #667eea;
+            color: white;
+            font-weight: bold;
+        }
+
+        .add-room {
+            padding: 10px;
+            margin: 10px;
+            background: #667eea;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+        }
+
+        /* Messages Area */
+        .messages-area {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .messages-container {
+            flex: 1;
+            overflow-y: auto;
+            padding: 20px;
+            background: #fafafa;
+        }
+
+        .message {
+            margin-bottom: 15px;
+            animation: fadeIn 0.3s;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .message.system {
+            text-align: center;
+            color: #999;
+            font-style: italic;
+            font-size: 13px;
+        }
+
+        .message-header {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin-bottom: 5px;
+        }
+
+        .message-username {
+            font-weight: bold;
+            color: #667eea;
+        }
+
+        .message-time {
+            font-size: 11px;
+            color: #999;
+        }
+
+        .message-content {
+            background: white;
+            padding: 10px 15px;
+            border-radius: 10px;
+            display: inline-block;
+            max-width: 70%;
+            word-wrap: break-word;
+        }
+
+        .typing-indicator {
+            padding: 10px 20px;
+            background: #f0f0f0;
+            font-style: italic;
+            color: #666;
+            font-size: 13px;
+            min-height: 40px;
+        }
+
+        /* Message Input */
+        .message-input {
+            display: flex;
+            padding: 15px;
+            background: white;
+            border-top: 1px solid #e0e0e0;
+        }
+
+        .message-input input {
+            flex: 1;
+            padding: 12px;
+            border: 2px solid #e0e0e0;
+            border-radius: 5px;
+            font-size: 14px;
+        }
+
+        .message-input button {
+            margin-left: 10px;
+            padding: 12px 30px;
+            background: #667eea;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            font-weight: bold;
+        }
+
+        .message-input button:hover {
+            background: #5568d3;
+        }
+
+        .connection-status {
+            padding: 5px 10px;
+            font-size: 12px;
+            text-align: center;
+        }
+
+        .connection-status.connected {
+            background: #4caf50;
+            color: white;
+        }
+
+        .connection-status.disconnected {
+            background: #f44336;
+            color: white;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <!-- Auth Screen -->
+        <div class="auth-screen" id="authScreen">
+            <h1>🔌 Chat WebSocket</h1>
+            <p style="margin-bottom: 20px; color: #666;">Sistema de Chat en Tiempo Real con NestJS</p>
+            
+            <div class="auth-form">
+                <input type="text" id="username" placeholder="Nombre de usuario" autocomplete="off">
+                <input type="password" id="password" placeholder="Contraseña" autocomplete="off">
+                <button onclick="login()">Iniciar Sesión</button>
+                <button onclick="register()" style="background: #764ba2;">Registrarse</button>
+            </div>
+            <div id="authError" style="color: red; margin-top: 15px;"></div>
+        </div>
+
+        <!-- Chat Screen -->
+        <div class="chat-screen" id="chatScreen">
+            <div class="connection-status disconnected" id="connectionStatus">
+                Desconectado
+            </div>
+            
+            <div class="chat-header">
+                <div>
+                    <h2>Chat en Tiempo Real</h2>
+                    <div class="user-info">Conectado como: <span id="currentUser"></span></div>
+                </div>
+                <button class="logout-btn" onclick="logout()">Cerrar Sesión</button>
+            </div>
+
+            <div class="chat-body">
+                <!-- Sidebar -->
+                <div class="sidebar">
+                    <h3>📁 Salas</h3>
+                    <div class="rooms-list" id="roomsList">
+                        <div class="room-item active" data-room="general" onclick="selectRoom('general')">
+                            # General
+                        </div>
+                        <div class="room-item" data-room="ayuda" onclick="selectRoom('ayuda')">
+                            # Ayuda
+                        </div>
+                        <div class="room-item" data-room="random" onclick="selectRoom('random')">
+                            # Random
+                        </div>
+                    </div>
+                    <button class="add-room" onclick="addRoom()">+ Nueva Sala</button>
+
+                    <h3>👥 Usuarios Conectados (<span id="userCount">0</span>)</h3>
+                    <div class="users-list" id="usersList"></div>
+                </div>
+
+                <!-- Messages Area -->
+                <div class="messages-area">
+                    <div class="messages-container" id="messagesContainer"></div>
+                    <div class="typing-indicator" id="typingIndicator"></div>
+                    <div class="message-input">
+                        <input 
+                            type="text" 
+                            id="messageInput" 
+                            placeholder="Escribe un mensaje..." 
+                            onkeypress="handleKeyPress(event)"
+                            oninput="handleTyping()"
+                            autocomplete="off"
+                        >
+                        <button onclick="sendMessage()">Enviar</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Socket.IO Client Library -->
+    <script src="https://cdn.socket.io/4.6.0/socket.io.min.js"></script>
+    
+    <script>
+        /**
+         * ═══════════════════════════════════════════════════════════════
+         *                    CLIENTE WEBSOCKET - JAVASCRIPT
+         * ═══════════════════════════════════════════════════════════════
+         * 
+         * Este archivo demuestra CÓMO SE CONECTA un cliente al WebSocket
+         * 
+         * CONCEPTOS IMPORTANTES:
+         * 
+         * 1. Socket.IO vs WebSocket nativo:
+         *    - Socket.IO es una librería sobre WebSocket
+         *    - Agrega: reconexión automática, rooms, eventos nombrados
+         *    - Fallback a polling si WebSocket no disponible
+         * 
+         * 2. Ciclo de vida de conexión:
+         *    - Autenticación HTTP -> Obtener token JWT
+         *    - Conectar WebSocket con token
+         *    - Escuchar eventos del servidor
+         *    - Emitir eventos al servidor
+         */
+
+        const API_URL = 'http://localhost:3000';
+        let socket = null;
+        let token = null;
+        let currentUser = null;
+        let currentRoom = 'general';
+        let typingTimeout = null;
+
+        /**
+         * ═══════════════════════════════════════════════════════════════
+         *                    AUTENTICACIÓN (HTTP REST)
+         * ═══════════════════════════════════════════════════════════════
+         */
+
+        async function register() {
+            const username = document.getElementById('username').value;
+            const password = document.getElementById('password').value;
+
+            if (!username || !password) {
+                showAuthError('Por favor completa todos los campos');
+                return;
+            }
+
+            try {
+                const response = await fetch(`${API_URL}/auth/register`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ username, password })
+                });
+
+                const data = await response.json();
+
+                if (!response.ok) {
+                    throw new Error(data.message || 'Error en registro');
+                }
+
+                token = data.access_token;
+                currentUser = data.user;
+                connectWebSocket();
+            } catch (error) {
+                showAuthError(error.message);
+            }
+        }
+
+        async function login() {
+            const username = document.getElementById('username').value;
+            const password = document.getElementById('password').value;
+
+            if (!username || !password) {
+                showAuthError('Por favor completa todos los campos');
+                return;
+            }
+
+            try {
+                const response = await fetch(`${API_URL}/auth/login`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ username, password })
+                });
+
+                const data = await response.json();
+
+                if (!response.ok) {
+                    throw new Error(data.message || 'Error en login');
+                }
+
+                token = data.access_token;
+                currentUser = data.user;
+                connectWebSocket();
+            } catch (error) {
+                showAuthError(error.message);
+            }
+        }
+
+        function showAuthError(message) {
+            document.getElementById('authError').textContent = message;
+        }
+
+        /**
+         * ═══════════════════════════════════════════════════════════════
+         *                    CONEXIÓN WEBSOCKET
+         * ═══════════════════════════════════════════════════════════════
+         * 
+         * PASOS CRÍTICOS:
+         * 1. Crear instancia de Socket.IO con URL del servidor
+         * 2. Pasar token en 'auth' del handshake
+         * 3. Configurar listeners de eventos
+         */
+        function connectWebSocket() {
+            // CONEXIÓN CON AUTENTICACIÓN
+            socket = io(API_URL, {
+                auth: {
+                    token: token  // El servidor validará este token
+                },
+                transports: ['websocket', 'polling'] // Métodos de conexión
+            });
+
+            /**
+             * EVENTOS DE CONEXIÓN
+             * Estos son eventos especiales de Socket.IO
+             */
+            socket.on('connect', () => {
+                console.log('✅ Conectado al WebSocket');
+                updateConnectionStatus(true);
+                
+                // Unirse a sala por defecto
+                socket.emit('joinRoom', { room: currentRoom });
+                
+                // Cargar mensajes anteriores
+                socket.emit('getMessages', { room: currentRoom, limit: 50 }, (response) => {
+                    if (response.messages) {
+                        response.messages.forEach(msg => displayMessage(msg));
+                    }
+                });
+            });
+
+            socket.on('disconnect', () => {
+                console.log('❌ Desconectado del WebSocket');
+                updateConnectionStatus(false);
+            });
+
+            socket.on('connect_error', (error) => {
+                console.error('Error de conexión:', error);
+                showAuthError('Error de autenticación WebSocket');
+            });
+
+            /**
+             * EVENTOS PERSONALIZADOS
+             * Estos son los eventos definidos en nuestro Gateway
+             */
+
+            // Mensaje de bienvenida
+            socket.on('welcome', (data) => {
+                console.log('Bienvenida:', data);
+                document.getElementById('currentUser').textContent = data.username;
+                showChatScreen();
+            });
+
+            // Nuevo mensaje
+            socket.on('newMessage', (message) => {
+                displayMessage(message);
+            });
+
+            // Usuario conectado
+            socket.on('userConnected', (data) => {
+                console.log('Usuario conectado:', data.username);
+                addSystemMessage(`${data.username} se ha conectado`);
+            });
+
+            // Usuario desconectado
+            socket.on('userDisconnected', (data) => {
+                console.log('Usuario desconectado:', data.username);
+                addSystemMessage(`${data.username} se ha desconectado`);
+            });
+
+            // Lista de usuarios conectados
+            socket.on('connectedUsers', (users) => {
+                updateUsersList(users);
+            });
+
+            // Usuario escribiendo
+            socket.on('userTyping', (data) => {
+                if (data.isTyping) {
+                    showTypingIndicator(data.username);
+                } else {
+                    hideTypingIndicator();
+                }
+            });
+
+            // Usuario se unió a sala
+            socket.on('userJoinedRoom', (data) => {
+                if (data.room === currentRoom) {
+                    console.log(`${data.username} se unió a ${data.room}`);
+                }
+            });
+
+            // Usuario salió de sala
+            socket.on('userLeftRoom', (data) => {
+                if (data.room === currentRoom) {
+                    console.log(`${data.username} salió de ${data.room}`);
+                }
+            });
+        }
+
+        /**
+         * ═══════════════════════════════════════════════════════════════
+         *                    ENVIAR MENSAJE
+         * ═══════════════════════════════════════════════════════════════
+         * 
+         * CONCEPTO: Emitir eventos
+         * socket.emit() envía un evento al servidor
+         * El servidor lo recibe en @SubscribeMessage('sendMessage')
+         */
+        function sendMessage() {
+            const input = document.getElementById('messageInput');
+            const message = input.value.trim();
+
+            if (!message || !socket) return;
+
+            socket.emit('sendMessage', {
+                message: message,
+                room: currentRoom
+            }, (response) => {
+                // Callback opcional: respuesta del servidor
+                if (response.error) {
+                    alert('Error: ' + response.error);
+                }
+            });
+
+            input.value = '';
+            hideTypingIndicator();
+        }
+
+        function handleKeyPress(event) {
+            if (event.key === 'Enter') {
+                sendMessage();
+            }
+        }
+
+        /**
+         * ═══════════════════════════════════════════════════════════════
+         *                    INDICADOR DE ESCRITURA
+         * ═══════════════════════════════════════════════════════════════
+         */
+        function handleTyping() {
+            if (!socket) return;
+
+            // Emitir que está escribiendo
+            socket.emit('typing', {
+                room: currentRoom,
+                isTyping: 'true'
+            });
+
+            // Cancelar timeout anterior
+            clearTimeout(typingTimeout);
+
+            // Después de 2 segundos, emitir que dejó de escribir
+            typingTimeout = setTimeout(() => {
+                socket.emit('typing', {
+                    room: currentRoom,
+                    isTyping: 'false'
+                });
+            }, 2000);
+        }
+
+        /**
+         * ═══════════════════════════════════════════════════════════════
+         *                    GESTIÓN DE SALAS (ROOMS)
+         * ═══════════════════════════════════════════════════════════════
+         */
+        function selectRoom(roomName) {
+            if (!socket || roomName === currentRoom) return;
+
+            // Salir de sala actual
+            socket.emit('leaveRoom', { room: currentRoom });
+
+            // Unirse a nueva sala
+            socket.emit('joinRoom', { room: roomName }, (response) => {
+                if (response.success) {
+                    currentRoom = roomName;
+                    clearMessages();
+                    
+                    // Actualizar UI
+                    document.querySelectorAll('.room-item').forEach(item => {
+                        item.classList.remove('active');
+                    });
+                    document.querySelector(`[data-room="${roomName}"]`).classList.add('active');
+
+                    // Cargar mensajes de la sala
+                    socket.emit('getMessages', { room: roomName, limit: 50 }, (response) => {
+                        if (response.messages) {
+                            response.messages.forEach(msg => displayMessage(msg));
+                        }
+                    });
+                }
+            });
+        }
+
+        function addRoom() {
+            const roomName = prompt('Nombre de la nueva sala:');
+            if (!roomName) return;
+
+            const roomsList = document.getElementById('roomsList');
+            const roomItem = document.createElement('div');
+            roomItem.className = 'room-item';
+            roomItem.setAttribute('data-room', roomName);
+            roomItem.textContent = `# ${roomName}`;
+            roomItem.onclick = () => selectRoom(roomName);
+            roomsList.appendChild(roomItem);
+        }
+
+        /**
+         * ═══════════════════════════════════════════════════════════════
+         *                    UI HELPERS
+         * ═══════════════════════════════════════════════════════════════
+         */
+
+        function showChatScreen() {
+            document.getElementById('authScreen').style.display = 'none';
+            document.getElementById('chatScreen').classList.add('active');
+        }
+
+        function updateConnectionStatus(connected) {
+            const status = document.getElementById('connectionStatus');
+            if (connected) {
+                status.textContent = 'Conectado';
+                status.className = 'connection-status connected';
+            } else {
+                status.textContent = 'Desconectado';
+                status.className = 'connection-status disconnected';
+            }
+        }
+
+        function displayMessage(message) {
+            const container = document.getElementById('messagesContainer');
+            const messageDiv = document.createElement('div');
+            messageDiv.className = `message ${message.type}`;
+
+            if (message.type === 'system') {
+                messageDiv.textContent = message.content;
+            } else {
+                const time = new Date(message.timestamp).toLocaleTimeString('es-ES', {
+                    hour: '2-digit',
+                    minute: '2-digit'
+                });
+
+                messageDiv.innerHTML = `
+                    <div class="message-header">
+                        <span class="message-username">${message.username}</span>
+                        <span class="message-time">${time}</span>
+                    </div>
+                    <div class="message-content">${escapeHtml(message.content)}</div>
+                `;
+            }
+
+            container.appendChild(messageDiv);
+            container.scrollTop = container.scrollHeight;
+        }
+
+        function addSystemMessage(text) {
+            displayMessage({
+                id: Date.now().toString(),
+                content: text,
+                type: 'system',
+                timestamp: new Date()
+            });
+        }
+
+        function clearMessages() {
+            document.getElementById('messagesContainer').innerHTML = '';
+        }
+
+        function updateUsersList(users) {
+            const usersList = document.getElementById('usersList');
+            const userCount = document.getElementById('userCount');
+            
+            userCount.textContent = users.length;
+            usersList.innerHTML = '';
+
+            users.forEach(user => {
+                const userDiv = document.createElement('div');
+                userDiv.className = 'user-item';
+                userDiv.textContent = `🟢 ${user.username}`;
+                usersList.appendChild(userDiv);
+            });
+        }
+
+        function showTypingIndicator(username) {
+            const indicator = document.getElementById('typingIndicator');
+            indicator.textContent = `${username} está escribiendo...`;
+        }
+
+        function hideTypingIndicator() {
+            const indicator = document.getElementById('typingIndicator');
+            indicator.textContent = '';
+        }
+
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+
+        function logout() {
+            if (socket) {
+                socket.disconnect();
+            }
+            token = null;
+            currentUser = null;
+            location.reload();
+        }
+    </script>
+</body>
+</html>
